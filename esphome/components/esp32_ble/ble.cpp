@@ -916,6 +916,14 @@ void ESP32BLE::dump_config() {
 #ifdef USE_ESP32_BLE_PSRAM
     ESP_LOGCONFIG(TAG, "  PSRAM BLE allocation: enabled");
 #endif
+    ESP_LOGCONFIG(
+        TAG,
+        "  Event ring slots: %u bytes in %s\n"
+        "  Event pool slots: %u bytes in %s",
+        unsigned(MAX_BLE_QUEUE_SIZE * sizeof(void *)),
+        word_buffer_in_iram(this->ble_events_.slot_storage()) ? LOG_STR_LITERAL("IRAM") : LOG_STR_LITERAL("DRAM"),
+        unsigned(MAX_BLE_QUEUE_SIZE * sizeof(void *)),
+        word_buffer_in_iram(this->ble_event_pool_.slot_storage()) ? LOG_STR_LITERAL("IRAM") : LOG_STR_LITERAL("DRAM"));
 
 #ifdef ESPHOME_ESP32_BLE_EXTENDED_AUTH_PARAMS
     const char *auth_req_mode_s = "<default>";

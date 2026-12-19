@@ -259,14 +259,20 @@ class ESP32BLE final : public Component {
 #endif
 
   // Large objects (size depends on template parameters, but typically aligned to 4 bytes)
-  esphome::LockFreeQueue<BLEEvent, MAX_BLE_QUEUE_SIZE> ble_events_;
+  // PROTOTYPE: on the original ESP32 both pointer rings live in the 32-bit-only IRAM heap
+#ifdef USE_ESP32_VARIANT_ESP32
+  static constexpr bool BLE_WORD_SLOTS = true;
+#else
+  static constexpr bool BLE_WORD_SLOTS = false;
+#endif
+  esphome::LockFreeQueue<BLEEvent, MAX_BLE_QUEUE_SIZE, BLE_WORD_SLOTS> ble_events_;
   // Pool sized to queue capacity (SIZE-1) because LockFreeQueue<T,N> is a ring
   // buffer that holds N-1 elements (one slot distinguishes full from empty).
   // This guarantees allocate() returns nullptr before push() can fail, which:
   //  1. Prevents leaking a pool slot (the Nth allocate succeeds but push fails)
   //  2. Avoids needing release() on the producer path after a failed push(),
   //     preserving the SPSC contract on the pool's internal free list
-  esphome::EventPool<BLEEvent, MAX_BLE_QUEUE_SIZE - 1> ble_event_pool_;
+  esphome::EventPool<BLEEvent, MAX_BLE_QUEUE_SIZE - 1, BLE_WORD_SLOTS> ble_event_pool_;
 
   // 4-byte aligned members
 #ifdef USE_ESP32_BLE_ADVERTISING

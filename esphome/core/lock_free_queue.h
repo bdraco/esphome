@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstddef>
 
+#include "esphome/core/word_buffer.h"
+
 #ifdef USE_ESP32
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -88,12 +90,24 @@ template<typename T> using AtomicIndex = PlainAtomic<T>;
 #else
 template<typename T> using AtomicIndex = std::atomic<T>;
 #endif
+// Slot array inside the queue object
+template<class T, uint8_t SIZE, bool WORD_SLOTS> struct QueueSlots {
+  T *buffer_[SIZE]{};
+};
+// PROTOTYPE: slot array in a word-only heap buffer (the 32-bit-only IRAM heap on the original ESP32);
+// slots are only accessed as whole pointers, the indices stay in the object
+template<class T, uint8_t SIZE> struct QueueSlots<T, SIZE, true> {
+  T **buffer_{word_only_alloc<T *>(SIZE)};
+};
 }  // namespace lockfree_internal
 
 // Base lock-free queue without task notification
-template<class T, uint8_t SIZE> class LockFreeQueue {
+template<class T, uint8_t SIZE, bool WORD_SLOTS = false> class LockFreeQueue {
  public:
   LockFreeQueue() : dropped_count_(0), head_(0), tail_(0) {}
+
+  /// Slot storage, for placement logs
+  const void *slot_storage() const { return this->slots_.buffer_; }
 
   bool push(T *element) {
     bool was_empty;
@@ -136,7 +150,7 @@ template<class T, uint8_t SIZE> class LockFreeQueue {
     was_empty = (current_tail == head_before);
     old_tail = current_tail;
 
-    buffer_[current_tail] = element;
+    this->slots_.buffer_[current_tail] = element;
     tail_.store(next_tail, std::memory_order_release);
 
     return true;
@@ -150,7 +164,7 @@ template<class T, uint8_t SIZE> class LockFreeQueue {
       return nullptr;  // Empty
     }
 
-    T *element = buffer_[current_head];
+    T *element = this->slots_.buffer_[current_head];
     head_.store(next_index(current_head), std::memory_order_release);
     return element;
   }
@@ -188,7 +202,7 @@ template<class T, uint8_t SIZE> class LockFreeQueue {
   }
 
  protected:
-  T *buffer_[SIZE]{};
+  lockfree_internal::QueueSlots<T, SIZE, WORD_SLOTS> slots_;
   // Atomic: written by producer (push/increment), read+reset by consumer (get_and_reset)
   lockfree_internal::AtomicIndex<uint16_t> dropped_count_;  // 65535 max - more than enough for drop tracking
   // Atomic: written by consumer (pop), read by producer (push) to check if full

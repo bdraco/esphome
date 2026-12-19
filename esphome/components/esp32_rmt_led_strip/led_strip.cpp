@@ -34,7 +34,6 @@ static uint32_t rmt_resolution_hz() {
 static size_t IRAM_ATTR HOT encoder_callback(const void *data, size_t size, size_t symbols_written, size_t symbols_free,
                                              rmt_symbol_word_t *symbols, bool *done, void *arg) {
   auto *params = static_cast<LedParams *>(arg);
-  const auto *bytes = static_cast<const uint8_t *>(data);
   size_t index = symbols_written / RMT_SYMBOLS_PER_BYTE;
 
   // convert byte to symbols
@@ -42,8 +41,10 @@ static size_t IRAM_ATTR HOT encoder_callback(const void *data, size_t size, size
     if (symbols_free < RMT_SYMBOLS_PER_BYTE) {
       return 0;
     }
+    // PROTOTYPE: whole-word read, the payload may be in the 32-bit-only IRAM heap
+    const uint8_t byte = word_byte_at(data, index);
     for (size_t i = 0; i < RMT_SYMBOLS_PER_BYTE; i++) {
-      if (bytes[index] & (1 << (7 - i))) {
+      if (byte & (1 << (7 - i))) {
         symbols[i] = params->bit1;
       } else {
         symbols[i] = params->bit0;
@@ -66,8 +67,8 @@ static size_t IRAM_ATTR HOT encoder_callback(const void *data, size_t size, size
   return 1;
 }
 
-void ESP32RMTLEDStripLightOutput::set_buffers(uint8_t *led_data, uint8_t *rmt_buf) {
-  this->rmt_buf_ = rmt_buf;
+void ESP32RMTLEDStripLightOutput::set_buffers(uint8_t *led_data, void *rmt_buf) {
+  this->rmt_buf_ = static_cast<uint8_t *>(rmt_buf);
   if (led_data != nullptr)
     this->internal_accessor_.set_buffer(led_data, this->num_leds_);
 }
@@ -173,7 +174,7 @@ void ESP32RMTLEDStripLightOutput::write_state(light::LightState *state) {
 
   ESP_LOGVV(TAG, "Writing RGB values to bus");
 
-  memcpy(this->rmt_buf_, this->internal_accessor_.color_data, this->get_buffer_size_());
+  word_copy_in(this->rmt_buf_, this->internal_accessor_.color_data, this->get_buffer_size_());
 
   rmt_transmit_config_t config;
   memset(&config, 0, sizeof(config));
@@ -198,9 +199,11 @@ void ESP32RMTLEDStripLightOutput::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "  Channel colors: %s\n"
                 "  Max refresh rate: %" PRIu32 "\n"
-                "  Number of LEDs: %u",
+                "  Number of LEDs: %u\n"
+                "  Word buffer: %zu bytes in %s",
                 this->internal_accessor_.channel_colors.to_string(channel_colors), this->max_refresh_rate_,
-                this->num_leds_);
+                this->num_leds_, (this->get_buffer_size_() + 3) & ~size_t(3),
+                word_buffer_in_iram(this->rmt_buf_) ? LOG_STR_LITERAL("IRAM") : LOG_STR_LITERAL("DRAM"));
 }
 
 float ESP32RMTLEDStripLightOutput::get_setup_priority() const { return setup_priority::HARDWARE; }

@@ -17,11 +17,12 @@ def test_explicit_buffer_size_is_passed_through(
     component_config_path: Callable[[str], Path],
 ) -> None:
     main_cpp = generate_main(component_config_path("receiver_buffer_size.yaml"))
+    # the original ESP32 puts the RMT ring in the word-only heap
+    words = "remote_receiver::rmt_buffer_words(192, 2000)"
     assert (
-        "rcvr_buffer__pstorage[remote_receiver::rmt_buffer_words(192, 2000)];"
+        f"rcvr->set_word_buffer(word_only_alloc<uint32_t>({words}), {words});"
         in main_cpp
     )
-    assert "rcvr->set_buffer(remote_receiver__rcvr_buffer__pstorage);" in main_cpp
 
 
 @pytest.mark.parametrize(

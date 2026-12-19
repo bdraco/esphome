@@ -19,6 +19,7 @@ from esphome.const import (
     CONF_RMT_SYMBOLS,
     CONF_USE_DMA,
 )
+from esphome.core import CORE
 from esphome.types import ConfigType
 
 CODEOWNERS = ["@jesserockz"]
@@ -182,12 +183,23 @@ async def to_code(config: ConfigType) -> None:
         config[CONF_OUTPUT_ID], num_leds, bytes_per_led, psram=psram
     )
     color_bytes = num_leds * bytes_per_led
-    rmt_buf = cg.static_buffer(
-        config[CONF_OUTPUT_ID],
-        cg.uint8,
-        color_bytes,
-        psram=psram,
+    psram_enabled = psram and not CORE.config.get("psram", {"disabled": True}).get(
+        "disabled"
     )
+    if not psram_enabled and esp32.get_esp32_variant() == esp32.VARIANT_ESP32:
+        # PROTOTYPE: 32-bit-only IRAM heap on the original ESP32, DRAM fallback
+        rmt_buf = cg.esphome_ns.word_only_alloc.template(cg.uint32)(
+            (color_bytes + 3) // 4
+        )
+    else:
+        # word aligned: the encoder reads it a whole word at a time
+        rmt_buf = cg.static_buffer(
+            config[CONF_OUTPUT_ID],
+            cg.uint8,
+            (color_bytes + 3) // 4 * 4,
+            psram=psram,
+            align=4,
+        )
     cg.add(var.set_buffers(led_data, rmt_buf))
     cg.add(var.set_rmt_symbols(config[CONF_RMT_SYMBOLS]))
     cg.add_optional(var.set_use_dma, config.get(CONF_USE_DMA))

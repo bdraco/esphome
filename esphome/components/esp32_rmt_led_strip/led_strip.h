@@ -13,6 +13,8 @@
 #include <esp_err.h>
 #include <driver/rmt_tx.h>
 
+#include "esphome/core/word_buffer.h"
+
 namespace esphome::esp32_rmt_led_strip {
 
 // A copy of the color data
@@ -35,8 +37,9 @@ class ESP32RMTLEDStripLightOutput final : public light::BufferedAddressableLight
   void set_pin(uint8_t pin) { this->pin_ = pin; }
   void set_inverted(bool inverted) { this->invert_out_ = inverted; }
   void set_use_dma(bool use_dma) { this->use_dma_ = use_dma; }
-  /// Buffers from cg.static_buffer(..., psram=...), nullptr if a PSRAM allocation failed.
-  void set_buffers(uint8_t *led_data, uint8_t *rmt_buf);
+  /// Buffers from cg.static_buffer(..., psram=...) or word_only_alloc(), nullptr if the allocation failed.
+  /// rmt_buf is word aligned and padded to whole words; it is only ever accessed a word at a time.
+  void set_buffers(uint8_t *led_data, void *rmt_buf);
 
   /// Set a maximum refresh rate in µs as some lights do not like being updated too often.
   void set_max_refresh_rate(uint32_t interval_us) { this->max_refresh_rate_ = interval_us; }

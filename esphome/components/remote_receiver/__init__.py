@@ -342,7 +342,12 @@ async def to_code(config: ConfigType) -> None:
         words = remote_receiver_ns.rmt_buffer_words(
             config[CONF_RECEIVE_SYMBOLS], config.get(CONF_BUFFER_SIZE, 0)
         )
-        cg.add(var.set_buffer(cg.static_buffer(config[CONF_ID], cg.uint32, words)))
+        if esp32.get_esp32_variant() == esp32.VARIANT_ESP32:
+            # PROTOTYPE: 32-bit-only IRAM heap on the original ESP32, DRAM fallback
+            buf = cg.esphome_ns.word_only_alloc.template(cg.uint32)(words)
+            cg.add(var.set_word_buffer(buf, words))
+        else:
+            cg.add(var.set_buffer(cg.static_buffer(config[CONF_ID], cg.uint32, words)))
     elif config.get(CONF_SAMPLING) != SAMPLING_TIMER:
         entries = (config[CONF_BUFFER_SIZE] + 3) // 4
         cg.add(var.set_buffer(cg.static_buffer(config[CONF_ID], cg.int32, entries)))

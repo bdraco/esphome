@@ -11,6 +11,7 @@
 #include <soc/soc_caps.h>
 #if SOC_RMT_SUPPORTED
 #include <driver/rmt_rx.h>
+#include "esphome/core/word_buffer.h"
 #endif  // SOC_RMT_SUPPORTED
 #endif  // USE_ESP32
 
@@ -148,6 +149,11 @@ class RemoteReceiverComponent final : public remote_base::RemoteReceiverBase,
   void set_buffer(std::span<uint32_t> buffer) {
     this->store_.buffer = reinterpret_cast<uint8_t *>(buffer.data());
     this->store_.buffer_size = buffer.size_bytes();
+  }
+  /// PROTOTYPE: buffer from word_only_alloc(), may be in the 32-bit-only IRAM heap on the original ESP32
+  void set_word_buffer(uint32_t *buffer, uint32_t words) {
+    this->store_.buffer = reinterpret_cast<uint8_t *>(buffer);
+    this->store_.buffer_size = buffer == nullptr ? 0 : words * 4;
   }
 #elif defined(USE_ESP8266) || defined(USE_LIBRETINY) || defined(USE_RP2) || defined(USE_ESP32)
   void set_buffer(std::span<int32_t> buffer) {
