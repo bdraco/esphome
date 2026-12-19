@@ -18,6 +18,10 @@ class IntervalSyncer final : public PollingComponent {
   void update() override { global_preferences->sync(); }
   void on_shutdown() override { global_preferences->sync(); }
   float get_setup_priority() const override { return setup_priority::BUS; }
+#ifdef USE_ESP8266
+  // PROTOTYPE: shows where the ESP8266 flash preference buffer was linked
+  void dump_config() override { global_preferences->dump_config(); }
+#endif
 };
 
 }  // namespace esphome::preferences

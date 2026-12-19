@@ -9,6 +9,7 @@ class ESP8266Preferences final : public PreferencesMixin<ESP8266Preferences> {
  public:
   using PreferencesMixin<ESP8266Preferences>::make_preference;
   void setup();
+  void dump_config();
   ESPPreferenceObject make_preference(size_t length, uint32_t type, bool in_flash);
   ESPPreferenceObject make_preference(size_t length, uint32_t type) {
 #ifdef USE_ESP8266_PREFERENCES_FLASH

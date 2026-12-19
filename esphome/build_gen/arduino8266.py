@@ -846,6 +846,34 @@ def generate_ld_scripts(
     if CORE.testing_mode:
         _generate_testing_flash_ld(framework, ld_dir, flash_ld_name)
 
+    _generate_word_data_ld(ld_dir, output)
+
+
+# PROTOTYPE: the link tries the IRAM placement of .iram.word_data first and falls back to DRAM
+_WORD_DATA_LD_DIRS = {"iram": "word_iram", "dram": "word_dram"}
+_WORD_DATA_FORCE_DRAM_DEFINE = "ESPHOME_IRAM_WORD_DATA_DRAM"
+_WORD_DATA_ENV = "ESPHOME_IRAM_WORD_DATA"
+
+
+def _generate_word_data_ld(ld_dir: Path, common_ld: Path) -> None:
+    content = common_ld.read_text(encoding="utf-8")
+    for kind, sub in _WORD_DATA_LD_DIRS.items():
+        out_dir = ld_dir / sub
+        mkdir_p(out_dir)
+        write_file_if_changed(
+            out_dir / _COMMON_LD_NAME,
+            _apply_surgery(build_surgery.place_word_data, content, kind == "iram"),
+        )
+
+
+def _word_data_mode(flag_defines: dict[str, str]) -> str:
+    """'auto' (IRAM, DRAM if IRAM overflows) or 'dram' (forced, for A/B tests)."""
+    if _WORD_DATA_FORCE_DRAM_DEFINE in flag_defines:
+        return "dram"
+    if os.environ.get(_WORD_DATA_ENV, "").lower() == "dram":
+        return "dram"
+    return "auto"
+
 
 def _generate_testing_flash_ld(
     framework: Path, ld_dir: Path, flash_ld_name: str
@@ -1061,8 +1089,9 @@ def write_project(paths: InstalledPaths, ccache: str | None) -> bool:
         *ar_rule_lines(toolchain_tool(paths.toolchain, "ar")),
         *pch_rule_lines(),
         "rule link",
-        # The map lets analyze-memory charge SDK buffers that have no symbols
-        "  command = $cxx -o $out -Wl,-Map=firmware.map $linkflags @$out.rsp $libdirflags -Wl,--start-group $archives $libflags -Wl,--end-group",
+        # The map lets analyze-memory charge SDK buffers that have no symbols.
+        # PROTOTYPE: link_word_data adds -Lld/word_iram (or word_dram) and relinks into DRAM on an IRAM overflow.
+        f"  command = $python $buildtool link_word_data {_word_data_mode(flag_defines)} firmware.map -- $cxx -o $out -Wl,-Map=firmware.map $linkflags @$out.rsp $libdirflags -Wl,--start-group $archives $libflags -Wl,--end-group",
         "  rspfile = $out.rsp",
         "  rspfile_content = $in_newline",
         "  description = LINK $out",

@@ -597,6 +597,14 @@ SECTIONS
   {
     _data_start = ABSOLUTE(.);
   } >dram0_0_seg :dram0_0_phdr
+  .bss ALIGN(8) (NOLOAD) : ALIGN(4)
+  {
+    _bss_start = ABSOLUTE(.);
+  } >dram0_0_seg :dram0_0_bss_phdr
+  .text1 : ALIGN(4)
+  {
+    _text_end = ABSOLUTE(.);
+  } >iram1_0_seg :iram1_0_phdr
 }
 """
 

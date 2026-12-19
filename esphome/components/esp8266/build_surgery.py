@@ -50,6 +50,34 @@ def relocate_ratetable(content: str) -> str:
     )
 
 
+# PROTOTYPE: word-only data (see esphome/core/word_buffer.h). Placed inside .text1 so elf2bin copies it with the
+# code and eboot loads its zeros; the fallback puts it in the NOLOAD .bss when IRAM is full.
+WORD_DATA_SECTION = ".iram.word_data"
+_WORD_DATA_RULE = f"*({WORD_DATA_SECTION})"
+_TEXT_END_ANCHOR = re.compile(r"^\s*_text_end = ABSOLUTE\(\.\);", re.MULTILINE)
+_BSS_START_ANCHOR = re.compile(r"^\s*_bss_start = ABSOLUTE\(\.\);", re.MULTILINE)
+
+
+def place_word_data(content: str, in_iram: bool) -> str:
+    """Map the word-only data section into IRAM (end of .text1) or DRAM (.bss)."""
+    if _WORD_DATA_RULE in content:
+        raise RuntimeError("word data section is already placed")
+    if in_iram:
+        match = _TEXT_END_ANCHOR.search(content)
+        insert = f"\n    . = ALIGN(4);\n    {_WORD_DATA_RULE}\n    . = ALIGN(4);\n"
+        pos = match.start() if match else -1
+    else:
+        match = _BSS_START_ANCHOR.search(content)
+        insert = f"\n    {_WORD_DATA_RULE}"
+        pos = match.end() if match else -1
+    if match is None:
+        raise RuntimeError(
+            "word data anchor not found in the generated linker script "
+            "(has the Arduino core linker script changed?)"
+        )
+    return content[:pos] + insert + content[pos:]
+
+
 _TESTING_SEGMENT_SIZES = {
     "iram1_0_seg": TESTING_IRAM_SIZE,
     "dram0_0_seg": TESTING_DRAM_SIZE,
