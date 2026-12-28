@@ -15,6 +15,8 @@
 namespace esphome::resampler {
 
 static const UBaseType_t RESAMPLER_TASK_PRIORITY = 1;
+// Test only: keep the resampler off core 1, where the network driver and the TCP/IP task run
+static constexpr BaseType_t RESAMPLER_TASK_CORE = 0;
 
 static const uint32_t TRANSFER_BUFFER_DURATION_MS = 50;
 
@@ -295,7 +297,7 @@ esp_err_t ResamplerSpeaker::start_() {
   if (this->requires_resampling_()) {
     // Start the resampler task to handle converting sample rates
     if (!this->task_.create(resample_task, "resampler", TASK_STACK_SIZE, (void *) this, RESAMPLER_TASK_PRIORITY,
-                            this->task_stack_in_psram_)) {
+                            this->task_stack_in_psram_, RESAMPLER_TASK_CORE)) {
       return ESP_ERR_NO_MEM;
     }
   }
