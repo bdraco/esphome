@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import esphome.codegen as cg
@@ -371,7 +372,11 @@ async def to_code(config: ConfigType) -> None:
     # HTTPS streams verify the server against the root certificate bundle
     require_certificate_bundle()
 
-    add_idf_component(name="esphome/esp-audio-libs", ref="4.1.0")
+    # Test only: a local copy of esp-audio-libs 4.1.0 that links the resampler into internal RAM
+    add_idf_component(
+        name="esphome/esp-audio-libs",
+        path=str(Path(__file__).parent / "esphome__esp-audio-libs"),
+    )
 
     data = _get_data()
 

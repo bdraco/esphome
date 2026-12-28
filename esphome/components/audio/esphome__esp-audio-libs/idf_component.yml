@@ -1,0 +1,9 @@
+description: "Audio resampling library for ESP32 devices"
+url: "https://github.com/esphome/esp-audio-libs"
+repository: "https://github.com/esphome/esp-audio-libs.git"
+files:
+  use_gitngnore: true
+  exclude:
+    - .clang-format
+    - .gitignore
+    - library.json
