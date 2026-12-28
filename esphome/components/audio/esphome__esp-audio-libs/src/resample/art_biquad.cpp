@@ -8,6 +8,8 @@
 
 #include "art_biquad.h"
 
+#include "../compiler.h"
+
 namespace esp_audio_libs {
 namespace art_resampler {
 
@@ -70,7 +72,7 @@ float biquad_apply_sample(Biquad *f, float input) {
 
 // Apply the supplied buffer to the specified biquad filter, which must have been initialized with biquad_init().
 
-void biquad_apply_buffer(Biquad *f, float *buffer, int num_samples, int stride) {
+EAL_IRAM void biquad_apply_buffer(Biquad *f, float *buffer, int num_samples, int stride) {
   if (f->first_order)
     while (num_samples--) {
       float sum = (*buffer * f->coeffs.a0) + (f->in_d1 * f->coeffs.a1) - (f->coeffs.b1 * f->out_d1);

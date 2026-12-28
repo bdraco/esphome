@@ -8,6 +8,7 @@
 
 #include "art_resampler.h"
 
+#include "../compiler.h"
 #include "../dsp/dsp.h"
 #include "../memory_utils.h"
 
@@ -205,8 +206,8 @@ ResampleResult resampleProcess(Resample *cxt, const float *const *input, int num
 // channels are passed in sequence in a single buffer. There is also a "non-interleaved"
 // version for independent buffers, which is otherwise identical (see above).
 
-ResampleResult resampleProcessInterleaved(Resample *cxt, const float *input, int numInputFrames, float *output,
-                                          int numOutputFrames, float ratio) {
+EAL_IRAM ResampleResult resampleProcessInterleaved(Resample *cxt, const float *input, int numInputFrames,
+                                                   float *output, int numOutputFrames, float ratio) {
   int half_taps = cxt->numTaps / 2, i;
   ResampleResult res = {0, 0};
 
@@ -254,7 +255,7 @@ ResampleResult resampleProcessInterleaved(Resample *cxt, const float *input, int
 // numOutputFrames if an exact output count is desired (don't just assume the input count can
 // exactly determine the output count).
 
-unsigned int resampleGetRequiredSamples(Resample *cxt, int numOutputFrames, float ratio) {
+EAL_IRAM unsigned int resampleGetRequiredSamples(Resample *cxt, int numOutputFrames, float ratio) {
   int half_taps = cxt->numTaps / 2;
   int input_index = cxt->inputIndex;
   float offset = cxt->outputOffset;
@@ -366,7 +367,7 @@ void resampleFree(Resample *cxt) {
 }
 
 // Uses Espressif assembly optimize functions for the convolution operation
-static float apply_filter(float *A, float *B, int num_taps) {
+EAL_IRAM static float apply_filter(float *A, float *B, int num_taps) {
   float sum;
   dsps_dotprod_f32(A, B, &sum, num_taps);
   return sum;
@@ -418,7 +419,7 @@ static void init_filter(Resample *cxt, float *filter, float fraction, float lowp
   }
 }
 
-static float subsample_no_interpolate(Resample *cxt, float *source, float offset) {
+EAL_IRAM static float subsample_no_interpolate(Resample *cxt, float *source, float offset) {
   source += (int) floor(offset);
   offset -= floor(offset);
 
@@ -429,7 +430,7 @@ static float subsample_no_interpolate(Resample *cxt, float *source, float offset
                       cxt->numTaps);
 }
 
-static float subsample_interpolate(Resample *cxt, float *source, float offset) {
+EAL_IRAM static float subsample_interpolate(Resample *cxt, float *source, float offset) {
   float sum1, sum2;
   int i;
 
@@ -450,7 +451,7 @@ static float subsample_interpolate(Resample *cxt, float *source, float offset) {
   return sum2 * offset + sum1 * (1.0f - offset);
 }
 
-static float subsample(Resample *cxt, float *source, float offset) {
+EAL_IRAM static float subsample(Resample *cxt, float *source, float offset) {
   if (cxt->flags & SUBSAMPLE_INTERPOLATE)
     return subsample_interpolate(cxt, source, offset);
   else

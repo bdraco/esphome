@@ -1,11 +1,13 @@
 #include "quantization_utils.h"
 
+#include "compiler.h"
+
 #include <cstddef>
 
 namespace esp_audio_libs {
 namespace quantization_utils {
 
-void quantized_to_float(const uint8_t *input_buffer, float *output_buffer, uint32_t num_samples, uint8_t input_bits,
+EAL_IRAM void quantized_to_float(const uint8_t *input_buffer, float *output_buffer, uint32_t num_samples, uint8_t input_bits,
                         float gain_db) {
   float gain = powf(10.0f, gain_db / 20.0f);
 
@@ -49,7 +51,7 @@ void quantized_to_float(const uint8_t *input_buffer, float *output_buffer, uint3
   }
 }
 
-uint32_t float_to_quantized(const float *input_buffer, uint8_t *output_buffer, uint32_t num_samples,
+EAL_IRAM uint32_t float_to_quantized(const float *input_buffer, uint8_t *output_buffer, uint32_t num_samples,
                             uint8_t output_bits) {
   float scalar = (static_cast<uint64_t>(1) << output_bits) / 2.0f;
   int32_t offset = (output_bits <= 8) * 128;

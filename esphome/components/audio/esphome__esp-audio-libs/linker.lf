@@ -1,10 +1,7 @@
-# Test only: run the resampler's per-sample code from internal RAM instead of through the flash cache.
+# Test only: run the dot product from internal RAM instead of through the flash cache. The C++ per-sample
+# loops are placed with EAL_IRAM in the sources.
 [mapping:esp_audio_libs_resampler_iram]
 archive: libesphome__esp-audio-libs.a
 entries:
-    resampler (noflash)
-    art_resampler (noflash)
-    art_biquad (noflash)
-    quantization_utils (noflash)
     dsps_dotprod_f32_aes3 (noflash)
     dsps_dotprod_f32_ae32 (noflash)

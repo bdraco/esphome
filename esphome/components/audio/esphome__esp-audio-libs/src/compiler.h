@@ -26,6 +26,15 @@
 #define EAL_HOT
 #endif
 
+// Place a function in internal RAM so it runs without going through the flash cache. Only for the
+// per-sample loops: every byte here is taken from internal RAM for every user of the library.
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#define EAL_IRAM IRAM_ATTR
+#else
+#define EAL_IRAM
+#endif
+
 // Tell the optimizer that `ptr` is aligned to `n` bytes. Caller is responsible
 // for guaranteeing the precondition (typically via a runtime check). Lets
 // follow-up loads/stores fold into single aligned-access instructions on
