@@ -70,6 +70,17 @@ class APIServer final : public Component
 #endif
 {
  public:
+#ifdef USE_API_TX_SEGMENT_LIMIT
+  // The send limit applies only below this much free internal heap; a huge value keeps it always on
+#ifdef ESPHOME_API_TX_LIMIT_BELOW_FREE_HEAP
+  static constexpr size_t API_TX_LIMIT_BELOW_FREE_HEAP = ESPHOME_API_TX_LIMIT_BELOW_FREE_HEAP;
+#else
+  static constexpr size_t API_TX_LIMIT_BELOW_FREE_HEAP = 32768;
+#endif
+  // Segments shared by all clients, and the floor each client keeps
+  static constexpr uint16_t API_TX_SEGMENT_BUDGET = 8;
+  static constexpr uint16_t API_TX_MIN_SEGMENTS_PER_CLIENT = 2;
+#endif
   APIServer();
   void setup() override;
   uint16_t get_port() const { return this->port_; }

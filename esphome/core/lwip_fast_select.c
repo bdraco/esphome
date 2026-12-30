@@ -273,4 +273,11 @@ bool esphome_lwip_tcp_all_acked(struct lwip_sock *sock) {
   return pcb == NULL || pcb->state == LISTEN || (pcb->unacked == NULL && pcb->unsent == NULL);
 }
 
+uint16_t esphome_lwip_tcp_queued_segments(struct lwip_sock *sock) {
+  if (sock == NULL || sock->conn == NULL || NETCONNTYPE_GROUP(sock->conn->type) != NETCONN_TCP)
+    return 0;
+  const struct tcp_pcb *pcb = sock->conn->pcb.tcp;
+  return (pcb == NULL || pcb->state == LISTEN) ? 0 : pcb->snd_queuelen;
+}
+
 #endif  // USE_LWIP_FAST_SELECT

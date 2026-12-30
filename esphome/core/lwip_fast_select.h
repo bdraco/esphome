@@ -85,6 +85,10 @@ bool esphome_lwip_set_nodelay(struct lwip_sock *sock, bool enable);
 /// socket and a connection that is gone, since nothing on it can still be acknowledged; true is not proof of delivery.
 bool esphome_lwip_tcp_all_acked(struct lwip_sock *sock);
 
+/// Number of pbufs lwIP holds unsent or unacknowledged for the socket; 0 when not a connected TCP socket.
+/// Must be called with the TCPIP core lock held (LwIPLock in C++).
+uint16_t esphome_lwip_tcp_queued_segments(struct lwip_sock *sock);
+
 #ifdef __cplusplus
 }
 #endif

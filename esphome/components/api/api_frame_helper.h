@@ -15,6 +15,11 @@
 #include "esphome/core/log.h"
 #include "proto.h"
 
+#if defined(USE_ESP32) && defined(USE_LWIP_FAST_SELECT) && defined(CONFIG_LWIP_TCPIP_CORE_LOCKING)
+#define USE_API_TX_SEGMENT_LIMIT
+#include <esp_heap_caps.h>
+#endif
+
 namespace esphome::api {
 
 // uncomment to log raw packets
@@ -115,7 +120,19 @@ class APIFrameHelper {
   virtual APIError init() = 0;
   virtual APIError loop() = 0;
   virtual APIError read_packet(ReadPacketBuffer *buffer) = 0;
-  bool can_write_without_blocking() { return this->state_ == State::DATA && this->overflow_buf_.empty(); }
+  bool can_write_without_blocking() {
+    return this->state_ == State::DATA && this->overflow_buf_.empty()
+#ifdef USE_API_TX_SEGMENT_LIMIT
+           && !this->tx_limited_
+#endif
+        ;
+  }
+#ifdef USE_API_TX_SEGMENT_LIMIT
+  // Set once per server loop: lwIP already holds this connection's share of the send segments, so writes wait
+  void set_tx_limited(uint16_t max_segments) {
+    this->tx_limited_ = max_segments != 0 && this->socket_->queued_segments() >= max_segments;
+  }
+#endif
   int getpeername(struct sockaddr *addr, socklen_t *addrlen) { return socket_->getpeername(addr, addrlen); }
   void close() {
     if (this->state_ == State::CLOSED)
@@ -310,6 +327,9 @@ class APIFrameHelper {
   static constexpr uint8_t LOG_NAGLE_COUNT = 3;
 #endif
   uint8_t nodelay_counter_{0};
+#ifdef USE_API_TX_SEGMENT_LIMIT
+  bool tx_limited_{false};
+#endif
 
   // Internal helper to set TCP_NODELAY socket option
   void set_nodelay_raw_(bool enable) {

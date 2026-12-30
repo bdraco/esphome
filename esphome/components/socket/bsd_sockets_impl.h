@@ -148,6 +148,9 @@ class BSDSocketImpl {
   bool ready() const;
   /// See all_sent_acked() in socket.h.
   bool all_sent_acked() const;
+#if defined(USE_LWIP_FAST_SELECT) && defined(CONFIG_LWIP_TCPIP_CORE_LOCKING)
+  uint16_t queued_segments() const;
+#endif
 
   int get_fd() const { return this->fd_; }
 

@@ -126,6 +126,16 @@ inline bool Socket::all_sent_acked() const {
 }
 #endif
 
+#if defined(USE_LWIP_FAST_SELECT) && defined(CONFIG_LWIP_TCPIP_CORE_LOCKING)
+/// Pbufs lwIP holds unsent or unacknowledged for the socket, 0 when it cannot be checked.
+inline uint16_t Socket::queued_segments() const {
+  if (this->cached_sock_ == nullptr)
+    return 0;
+  LwIPLock lock;
+  return esphome_lwip_tcp_queued_segments(this->cached_sock_);
+}
+#endif
+
 /// Create a socket of the given domain, type and protocol.
 std::unique_ptr<Socket> socket(int domain, int type, int protocol);
 /// Create a socket in the newest available IP domain (IPv6 or IPv4) of the given type and protocol.
