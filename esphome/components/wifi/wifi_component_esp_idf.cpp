@@ -95,11 +95,13 @@ static uint32_t s_bench_clamps{0};                 // NOLINT
 // Runs on the TCP/IP thread for every frame the station sends. A full driver queue returns ERR_MEM; a station that
 // is not connected returns ERR_IF, which does not count.
 static err_t counting_linkoutput(struct netif *netif, struct pbuf *p) {
+  // Counted before the call: the frame can finish before it returns
+  s_bench_accepted.fetch_add(1, std::memory_order_relaxed);
   const err_t err = s_sta_linkoutput(netif, p);
+  if (err != ERR_OK)
+    s_bench_accepted.fetch_sub(1, std::memory_order_relaxed);
   if (err == ERR_MEM)
     s_tx_refused.fetch_add(1, std::memory_order_relaxed);
-  else if (err == ERR_OK)
-    s_bench_accepted.fetch_add(1, std::memory_order_relaxed);
   return err;
 }
 
@@ -107,7 +109,7 @@ static err_t counting_linkoutput(struct netif *netif, struct pbuf *p) {
 static void bench_tx_done(uint8_t ifidx, uint8_t *data, uint16_t *data_len, bool ok) {
   if (ifidx != WIFI_IF_STA)
     return;
-  s_bench_done.fetch_add(1, std::memory_order_relaxed);
+  s_bench_done.fetch_add(1, std::memory_order_release);
   if (!ok)
     s_bench_failed.fetch_add(1, std::memory_order_relaxed);
   if (data != nullptr && data_len != nullptr && *data_len >= 14 && data[12] == 0x88 && data[13] == 0x8E)
@@ -131,7 +133,8 @@ static esp_err_t swap_linkoutput(void *ctx) {
 // Each Wi-Fi start adds the netif again, which sets linkoutput back, so this runs on every connect
 static void install_counting_linkoutput() {
   esp_err_t cb_err = esp_wifi_set_tx_done_cb(bench_tx_done);
-  s_bench_baseline = s_bench_accepted.load(std::memory_order_relaxed) - s_bench_done.load(std::memory_order_relaxed);
+  const uint32_t done0 = s_bench_done.load(std::memory_order_acquire);  // done first, as in the sample below
+  s_bench_baseline = s_bench_accepted.load(std::memory_order_relaxed) - done0;
   ESP_LOGI(TAG, "BENCH tx_done_cb=%d baseline=%" PRId32, cb_err, (int32_t) s_bench_baseline);
   auto *netif = static_cast<struct netif *>(esp_netif_get_netif_impl(s_sta_netif));
   if (netif == nullptr || esp_netif_tcpip_exec(swap_linkoutput, netif) != ESP_OK) {
@@ -143,8 +146,9 @@ uint32_t WiFiComponent::get_tx_refused_count() {
   const uint32_t now = millis();
   if (now - s_bench_last_log >= 1000) {
     s_bench_last_log = now;
+    // done first: a frame accepted and finished between the reads then shows as +1 for a moment, never as -1
+    const uint32_t done = s_bench_done.load(std::memory_order_acquire);
     const uint32_t acc = s_bench_accepted.load(std::memory_order_relaxed);
-    const uint32_t done = s_bench_done.load(std::memory_order_relaxed);
     // Frames past lwIP (EAPOL) and join frames finishing after the baseline only count in done: re-zero when negative
     if (static_cast<int32_t>(acc - done - s_bench_baseline) < 0) {
       s_bench_baseline = acc - done;
