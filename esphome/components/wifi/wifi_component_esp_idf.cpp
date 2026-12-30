@@ -90,6 +90,7 @@ static uint32_t s_bench_last_log{0};               // NOLINT
 static uint8_t s_bench_first[16]{};                // NOLINT
 static volatile uint16_t s_bench_first_len{0};     // NOLINT
 static bool s_bench_first_logged{false};           // NOLINT
+static uint32_t s_bench_clamps{0};                 // NOLINT
 
 // Runs on the TCP/IP thread for every frame the station sends. A full driver queue returns ERR_MEM; a station that
 // is not connected returns ERR_IF, which does not count.
@@ -144,12 +145,17 @@ uint32_t WiFiComponent::get_tx_refused_count() {
     s_bench_last_log = now;
     const uint32_t acc = s_bench_accepted.load(std::memory_order_relaxed);
     const uint32_t done = s_bench_done.load(std::memory_order_relaxed);
+    // Frames past lwIP (EAPOL) and join frames finishing after the baseline only count in done: re-zero when negative
+    if (static_cast<int32_t>(acc - done - s_bench_baseline) < 0) {
+      s_bench_baseline = acc - done;
+      s_bench_clamps++;
+    }
     ESP_LOGI(TAG,
              "BENCH acc=%" PRIu32 " done=%" PRIu32 " fail=%" PRIu32 " eapol=%" PRIu32 " refused=%" PRIu32
-             " raw=%" PRId32 " backlog=%" PRId32,
+             " raw=%" PRId32 " backlog=%" PRId32 " clamps=%" PRIu32,
              acc, done, s_bench_failed.load(std::memory_order_relaxed), s_bench_eapol.load(std::memory_order_relaxed),
              s_tx_refused.load(std::memory_order_relaxed), (int32_t) (acc - done),
-             (int32_t) (acc - done - s_bench_baseline));
+             (int32_t) (acc - done - s_bench_baseline), s_bench_clamps);
     if (!s_bench_first_logged && s_bench_first_len != 0) {
       s_bench_first_logged = true;
       char hex[49];
