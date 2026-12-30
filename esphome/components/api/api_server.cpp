@@ -267,12 +267,19 @@ void APIServer::loop() {
 #ifdef USE_API_TX_SEGMENT_LIMIT
   // Each small write holds a full-MSS pbuf until acknowledged; with little heap left, share a fixed number of
   // segments between the clients, so states wait deduplicated in the batch and go out together in fuller segments
-  uint16_t max_segments = 0;
-  if (this->api_connection_count_ != 0 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < API_TX_LIMIT_BELOW_FREE_HEAP)
+  // Gate on DMA-capable heap, which received frames need: little left in total, or no large piece left
+  uint8_t max_segments = 0;
+  if (this->api_connection_count_ != 0 &&
+      (heap_caps_get_free_size(MALLOC_CAP_DMA) < API_TX_LIMIT_BELOW_FREE_HEAP ||
+       heap_caps_get_largest_free_block(MALLOC_CAP_DMA) < API_TX_LIMIT_BELOW_LARGEST_BLOCK))
     max_segments =
-        std::max<uint16_t>(API_TX_MIN_SEGMENTS_PER_CLIENT, API_TX_SEGMENT_BUDGET / this->api_connection_count_);
-  for (auto &client : this->active_clients())
-    client->helper_->set_tx_limited(max_segments);
+        std::max<uint8_t>(API_TX_MIN_SEGMENTS_PER_CLIENT, API_TX_SEGMENT_BUDGET / this->api_connection_count_);
+  for (auto &client : this->active_clients()) {
+    client->helper_->set_tx_max_segments(max_segments);
+    // An ACK does not wake the loop, so keep it running while a limited client waits
+    if (client->helper_->tx_limited())
+      did_work = true;
+  }
 #endif
   uint8_t client_index = 0;
   while (client_index < this->api_connection_count_) {

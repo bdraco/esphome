@@ -123,14 +123,15 @@ class APIFrameHelper {
   bool can_write_without_blocking() {
     return this->state_ == State::DATA && this->overflow_buf_.empty()
 #ifdef USE_API_TX_SEGMENT_LIMIT
-           && !this->tx_limited_
+           && (this->tx_max_segments_ == 0 || this->socket_->queued_segments() < this->tx_max_segments_)
 #endif
         ;
   }
 #ifdef USE_API_TX_SEGMENT_LIMIT
-  // Set once per server loop: lwIP already holds this connection's share of the send segments, so writes wait
-  void set_tx_limited(uint16_t max_segments) {
-    this->tx_limited_ = max_segments != 0 && this->socket_->queued_segments() >= max_segments;
+  // Set once per server loop, 0 for no limit; each write then checks lwIP's live queue against it
+  void set_tx_max_segments(uint8_t max_segments) { this->tx_max_segments_ = max_segments; }
+  bool tx_limited() const {
+    return this->tx_max_segments_ != 0 && this->socket_->queued_segments() >= this->tx_max_segments_;
   }
 #endif
   int getpeername(struct sockaddr *addr, socklen_t *addrlen) { return socket_->getpeername(addr, addrlen); }
@@ -328,7 +329,7 @@ class APIFrameHelper {
 #endif
   uint8_t nodelay_counter_{0};
 #ifdef USE_API_TX_SEGMENT_LIMIT
-  bool tx_limited_{false};
+  uint8_t tx_max_segments_{0};
 #endif
 
   // Internal helper to set TCP_NODELAY socket option

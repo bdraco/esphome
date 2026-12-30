@@ -77,9 +77,10 @@ class APIServer final : public Component
 #else
   static constexpr size_t API_TX_LIMIT_BELOW_FREE_HEAP = 32768;
 #endif
+  static constexpr size_t API_TX_LIMIT_BELOW_LARGEST_BLOCK = 8192;
   // Segments shared by all clients, and the floor each client keeps
-  static constexpr uint16_t API_TX_SEGMENT_BUDGET = 8;
-  static constexpr uint16_t API_TX_MIN_SEGMENTS_PER_CLIENT = 2;
+  static constexpr uint8_t API_TX_SEGMENT_BUDGET = 8;
+  static constexpr uint8_t API_TX_MIN_SEGMENTS_PER_CLIENT = 2;
 #endif
   APIServer();
   void setup() override;
