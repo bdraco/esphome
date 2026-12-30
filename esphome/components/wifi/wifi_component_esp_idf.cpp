@@ -10,6 +10,7 @@
 #include <esp_system.h>
 #include <esp_wifi.h>
 #include <esp_wifi_types.h>
+#include <esp_private/wifi.h>  // BENCH: esp_wifi_set_tx_done_cb()
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <freertos/task.h>
@@ -79,6 +80,16 @@ static uint8_t s_scans_pending = 0;  // NOLINT(cppcoreguidelines-avoid-non-const
 #ifdef USE_WIFI_TX_REFUSED_COUNT
 static std::atomic<uint32_t> s_tx_refused{0};   // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 static netif_linkoutput_fn s_sta_linkoutput{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// BENCH counters
+static std::atomic<uint32_t> s_bench_accepted{0};  // NOLINT
+static std::atomic<uint32_t> s_bench_done{0};      // NOLINT
+static std::atomic<uint32_t> s_bench_failed{0};    // NOLINT
+static std::atomic<uint32_t> s_bench_eapol{0};     // NOLINT
+static uint32_t s_bench_baseline{0};               // NOLINT
+static uint32_t s_bench_last_log{0};               // NOLINT
+static uint8_t s_bench_first[16]{};                // NOLINT
+static volatile uint16_t s_bench_first_len{0};     // NOLINT
+static bool s_bench_first_logged{false};           // NOLINT
 
 // Runs on the TCP/IP thread for every frame the station sends. A full driver queue returns ERR_MEM; a station that
 // is not connected returns ERR_IF, which does not count.
@@ -86,7 +97,24 @@ static err_t counting_linkoutput(struct netif *netif, struct pbuf *p) {
   const err_t err = s_sta_linkoutput(netif, p);
   if (err == ERR_MEM)
     s_tx_refused.fetch_add(1, std::memory_order_relaxed);
+  else if (err == ERR_OK)
+    s_bench_accepted.fetch_add(1, std::memory_order_relaxed);
   return err;
+}
+
+// BENCH: Wi-Fi task, once per finished frame
+static void bench_tx_done(uint8_t ifidx, uint8_t *data, uint16_t *data_len, bool ok) {
+  if (ifidx != WIFI_IF_STA)
+    return;
+  s_bench_done.fetch_add(1, std::memory_order_relaxed);
+  if (!ok)
+    s_bench_failed.fetch_add(1, std::memory_order_relaxed);
+  if (data != nullptr && data_len != nullptr && *data_len >= 14 && data[12] == 0x88 && data[13] == 0x8E)
+    s_bench_eapol.fetch_add(1, std::memory_order_relaxed);
+  if (s_bench_first_len == 0 && data != nullptr && data_len != nullptr && *data_len >= 16) {
+    memcpy(s_bench_first, data, 16);
+    s_bench_first_len = *data_len;
+  }
 }
 
 // Runs on the TCP/IP thread. Installing only when it is not ours already keeps the function from wrapping itself.
@@ -101,13 +129,36 @@ static esp_err_t swap_linkoutput(void *ctx) {
 
 // Each Wi-Fi start adds the netif again, which sets linkoutput back, so this runs on every connect
 static void install_counting_linkoutput() {
+  esp_err_t cb_err = esp_wifi_set_tx_done_cb(bench_tx_done);
+  s_bench_baseline = s_bench_accepted.load(std::memory_order_relaxed) - s_bench_done.load(std::memory_order_relaxed);
+  ESP_LOGI(TAG, "BENCH tx_done_cb=%d baseline=%" PRId32, cb_err, (int32_t) s_bench_baseline);
   auto *netif = static_cast<struct netif *>(esp_netif_get_netif_impl(s_sta_netif));
   if (netif == nullptr || esp_netif_tcpip_exec(swap_linkoutput, netif) != ESP_OK) {
     ESP_LOGW(TAG, "Refused send counter not installed");
   }
 }
 
-uint32_t WiFiComponent::get_tx_refused_count() { return s_tx_refused.load(std::memory_order_relaxed); }
+uint32_t WiFiComponent::get_tx_refused_count() {
+  const uint32_t now = millis();
+  if (now - s_bench_last_log >= 1000) {
+    s_bench_last_log = now;
+    const uint32_t acc = s_bench_accepted.load(std::memory_order_relaxed);
+    const uint32_t done = s_bench_done.load(std::memory_order_relaxed);
+    ESP_LOGI(TAG,
+             "BENCH acc=%" PRIu32 " done=%" PRIu32 " fail=%" PRIu32 " eapol=%" PRIu32 " refused=%" PRIu32
+             " raw=%" PRId32 " backlog=%" PRId32,
+             acc, done, s_bench_failed.load(std::memory_order_relaxed), s_bench_eapol.load(std::memory_order_relaxed),
+             s_tx_refused.load(std::memory_order_relaxed), (int32_t) (acc - done),
+             (int32_t) (acc - done - s_bench_baseline));
+    if (!s_bench_first_logged && s_bench_first_len != 0) {
+      s_bench_first_logged = true;
+      char hex[49];
+      format_hex_to(hex, sizeof(hex), s_bench_first, 16);
+      ESP_LOGI(TAG, "BENCH first done frame len=%u: %s", s_bench_first_len, hex);
+    }
+  }
+  return s_tx_refused.load(std::memory_order_relaxed);
+}
 #endif
 
 static ExpectedDisconnect s_expected_disconnect;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)

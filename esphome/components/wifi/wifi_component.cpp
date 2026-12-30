@@ -852,6 +852,9 @@ void WiFiComponent::restart_adapter() {
 }
 
 void WiFiComponent::loop() {
+#if defined(USE_WIFI_TX_REFUSED_COUNT) && defined(USE_ESP32)
+  get_tx_refused_count();  // BENCH: logs the counters once a second
+#endif
   bool events_processed = this->wifi_loop_();
   const uint32_t now = App.get_loop_component_start_time();
   // Connection state can only change when events are processed (ESP-IDF/LibreTiny)
