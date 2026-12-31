@@ -17,7 +17,9 @@
 #include "esphome/core/helpers.h"
 #include "zigbee_helpers_esp32.h"
 #include "zigbee_event_esp32.h"
+#ifdef USE_ZIGBEE_LIGHT
 #include "zigbee_event_order.h"
+#endif
 
 namespace esphome::zigbee {
 
@@ -105,8 +107,10 @@ class ZigbeeComponent final : public Component {
   // True if the device has joined a network and is ready to send and receive messages.
   bool is_joined() { return this->joined_; }
 
+#ifdef USE_ZIGBEE_LIGHT
   /// Order of the queued Zigbee events, to tell a value queued before a local write from a newer one.
   const ZigbeeEventOrder &event_order() const { return this->event_order_; }
+#endif
 
  protected:
   bool sleepy_{false};
@@ -151,7 +155,9 @@ class ZigbeeComponent final : public Component {
   //  2. Avoids needing release() on the producer path after a failed push(),
   //     preserving the SPSC contract on the pool's internal free list
   esphome::EventPool<ZBEvent, MAX_ZB_QUEUE_SIZE - 1> zb_event_pool_;
+#ifdef USE_ZIGBEE_LIGHT
   ZigbeeEventOrder event_order_;
+#endif
   LazyCallbackManager<void()> start_cb_{};
   bool start_reported_{false};
   std::atomic<bool> started_ = false;
